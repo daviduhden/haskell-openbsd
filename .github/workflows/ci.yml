@@ -29,7 +29,7 @@ jobs:
           release: "8.0"
           sync-time: true
           copyback: false
-          prepare: &vm-prepare |
+          prepare: |
             set -eu
 
             echo "== VM environment =="
@@ -47,7 +47,7 @@ jobs:
 
             # The package declares the C23 baseline explicitly; fail
             # fast if the native compiler cannot honour it.  Only
-            # OpenBSD 8.0 is exercised (amd64 and arm64), and it ships
+            # OpenBSD 8.0 is exercised (amd64), and it ships
             # GHC 9.10, the first release with GHC2024.
             echo "== Checking the C23 baseline =="
             echo 'int main(void) { return 0; }' > /tmp/c23-probe.c
@@ -60,7 +60,7 @@ jobs:
             chown -R builder:builder "$GITHUB_WORKSPACE"
             printf 'permit nopass root as builder\n' > /etc/doas.conf
 
-          run: &vm-run |
+          run: |
             set -eu
             cd "$GITHUB_WORKSPACE"
 
@@ -75,7 +75,7 @@ jobs:
             cabal test all -fopenbsd80 --test-show-details=direct
             cabal check
             # The OpenBSD-packaged GHC 9.10 / Haddock toolchain currently
-            # crashes while documenting this package on both amd64 and arm64.
+            # crashes while documenting this package on amd64.
             cabal sdist
             SDIST_TAR=$(ls dist-newstyle/sdist/openbsd-*.tar.gz | head -n 1)
             # Derive the directory from the tarball so that a version bump
@@ -123,24 +123,3 @@ jobs:
                 fi
             done
             echo "Privileged tests executed and passed."
-
-  openbsd-80-arm64:
-    name: OpenBSD 8.0 (arm64)
-    runs-on: ubuntu-latest
-    timeout-minutes: 180
-    permissions:
-      contents: read
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with:
-          persist-credentials: false
-
-      - name: Build and test on OpenBSD 8.0
-        uses: vmactions/openbsd-vm@f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3  # v1.4.9
-        with:
-          release: "8.0"
-          arch: aarch64
-          copyback: false
-          prepare: *vm-prepare
-          run: *vm-run

@@ -30,7 +30,7 @@ inventory.  GHC 9.10 or newer is required because the package uses
   the suite with `/usr/bin/cc`.
 - `openbsd.cabal` is the source of truth for modules, flags, language
   baselines, warnings, and dependencies.  `.github/workflows/ci.yml`
-  runs both flag states on real OpenBSD 8.0 VMs (amd64 and arm64).
+  runs both flag states on real OpenBSD 8.0 VMs (amd64).
 
 ## Conventions
 

@@ -537,7 +537,7 @@ and part of the test.
 ## Continuous integration
 
 The `CI` workflow can be started manually and boots a real OpenBSD 8.0
-virtual machine (`vmactions/openbsd-vm`) on amd64 and arm64 to run full
+virtual machine (`vmactions/openbsd-vm`) on amd64 to run full
 validation inside it:
 
 * installs the native OpenBSD Haskell toolchain (GHC 9.10, the first
@@ -551,14 +551,14 @@ validation inside it:
   built and tested in the default flag state; Haddock is currently
   skipped there because the OpenBSD-packaged GHC 9.10 / Haddock
   toolchain crashes while building this package's documentation on
-  both amd64 and arm64;
+  amd64;
 * runs the `openbsd80` test suite again as `root`, and fails if the
   privilege-dropping tests are skipped or do not pass, so the real,
   effective and saved UID/GID drops and the inability to regain root
   are exercised against the actual kernel.
 
 Both the default (7.9-compatible) build and the `openbsd80` build are
-exercised on OpenBSD 8.0 (amd64 and arm64); the latter covers
+exercised on OpenBSD 8.0 (amd64); the latter covers
 `getexecpath(3)`.  The workflow configuration itself is statically
 validated locally with `yamllint --strict` and `zizmor` (pedantic
 persona); every third-party action is pinned to a full commit SHA and

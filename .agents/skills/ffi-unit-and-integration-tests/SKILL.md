@@ -27,7 +27,7 @@ pairs in `pureTests` and `runtimeTests`.
 | Runtime tests | real kernel behavior in forked children | OpenBSD only |
 | C fixture probes | native behavior that must not run under the GHC RTS | OpenBSD only |
 | Root tests | privilege drop, chroot, set-ID taint | disposable OpenBSD VM only |
-| CI | both Cabal flag states, sdist round-trip, root rerun | OpenBSD 8.0 amd64/arm64 |
+| CI | both Cabal flag states, sdist round-trip, root rerun | OpenBSD 8.0 amd64 |
 
 The default suite has 75 tests; the `openbsd80` build adds
 `getExecPathTest` for 76.  Five tests use `requireRoot` and print
@@ -117,7 +117,7 @@ separate files and must be updated together.
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | `vmactions/openbsd-vm` | v1.4.9 | `f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3` |
 
-The VM action is pinned because it boots the OpenBSD 8.0 amd64/arm64 guest and
+The VM action is pinned because it boots the OpenBSD 8.0 amd64 guest and
 executes the `prepare`/`run` scripts as root; a retagged release or a newer
 tag could change boot, SSH, or script execution and alter the kernel evidence
 without any repository diff. To update a pin, dereference the tag
