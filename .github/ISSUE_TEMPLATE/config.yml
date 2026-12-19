@@ -1,0 +1,8 @@
+---
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability privately
+    url: https://github.com/daviduhden/haskell-openbsd/security/advisories/new
+    about: >-
+      Use GitHub Private Vulnerability Reporting for security issues. Do not
+      open a public issue for vulnerabilities.
