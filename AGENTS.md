@@ -31,6 +31,15 @@ inventory.  GHC 9.10 or newer is required because the package uses
 - `openbsd.cabal` is the source of truth for modules, flags, language
   baselines, warnings, and dependencies.  `.github/workflows/ci.yml`
   runs both flag states on real OpenBSD 8.0 VMs (amd64).
+- `.github/SECURITY.md`, `.github/VULNERABILITY_REPORT.yml`, and
+  `.github/ISSUE_TEMPLATE/` route private vulnerability reports through
+  GitHub Private Vulnerability Reporting; `docs/github-security.md` is
+  the maintainer runbook for advisories and remote repository settings.
+- `.github/dependabot.yml` configures weekly version updates for GitHub
+  Actions only, and `.github/workflows/dependency-review.yml` reviews
+  visible dependency changes on pull requests to `main`.  CodeQL uses
+  GitHub-managed default setup for `actions` and `c-cpp`; there is no
+  advanced CodeQL workflow.
 
 ## Conventions
 
@@ -81,9 +90,15 @@ cc -std=c23 -Wall -Wextra -Werror -o /tmp/c23-probe /tmp/c23-probe.c
 /tmp/c23-probe
 ```
 
-The README also documents local static validation of the workflow with
-`yamllint --strict` and `zizmor` (pedantic persona); those are not CI
-jobs in the current workflow.  For documentation-only changes, use
+Local static validation of workflows and configuration uses:
+
+```sh
+actionlint
+yamllint --strict .
+zizmor --persona pedantic .
+```
+
+Those checks are not CI jobs.  For documentation-only changes, also use
 `git diff --check` and `git status --short` to check whitespace and the
 working tree.
 
@@ -122,6 +137,19 @@ Security invariants that must not be weakened:
 - `chroot(2)` and `getpeereid(3)` happen before pledging; `chroot` is
   not a complete sandbox.  Exec promises are not a replacement for
   unveil, chroot, privilege dropping, or OS isolation.
+- Every external GitHub Action remains pinned to a full commit SHA with
+  a trailing release comment, minimal explicit permissions, a job timeout,
+  and `persist-credentials: false` on checkout.  Do not use
+  `pull_request_target` or expose secrets to untrusted code.
+- Do not add `.github/workflows/codeql.yml` while CodeQL default setup is
+  enabled; default and advanced setup are incompatible.  Dependabot and the
+  dependency graph support the GitHub Actions references here, not Cabal;
+  do not add synthetic manifests or incomplete SBOMs for them.
+- Remote repository settings, advisory publication, CVE requests, and
+  secret rotation require explicit maintainer authorization and are not
+  performed by agents.  Keep `.github/SECURITY.md`, issue forms, the
+  vulnerable-report form, `docs/github-security.md`, and the pinned-action
+  skill table synchronized.
 
 ## Working with existing changes
 
@@ -173,9 +201,12 @@ review; their warnings do not prove or disprove semantic correctness. Keep the
 canonical script and black-box Perl suite byte-identical across adopting
 repositories. Repository-specific requirements belong in the documented TOML
 configuration or a stable `AKX...` extension, never in a private fork of the
-shared rules. All workflows are manual-only: start them from the Actions
-tab or with `gh workflow run`; the agent workflow runs the same tests and
-worktree validation and does not edit files or require secrets.
+shared rules. The `CI` and `Agent Knowledge Validation` workflows remain
+manual-only: start them from the Actions tab or with `gh workflow run`.
+`Dependency Review` runs on pull requests to `main`, and CodeQL uses
+GitHub-managed default setup for `actions` and `c-cpp`. The agent workflow
+runs the same tests and worktree validation and does not edit files or
+require secrets.
 
 ### Mandatory Definition of Done
 
@@ -202,5 +233,6 @@ Load the relevant skill before changing the corresponding area:
 | [`process-fork-exec-safety`](.agents/skills/process-fork-exec-safety/SKILL.md) | `forkProcess`, exec promises, daemonization, descriptors, runtime caveats |
 | [`cabal-and-abi-compatibility`](.agents/skills/cabal-and-abi-compatibility/SKILL.md) | Cabal flags, GHC2024/C23, OpenBSD 7.9/8.0 gating, versioning, sdist |
 | [`ffi-unit-and-integration-tests`](.agents/skills/ffi-unit-and-integration-tests/SKILL.md) | test harness, C fixtures, root tests, expected signals, CI commands |
+| [`github-security-integration`](.agents/skills/github-security-integration/SKILL.md) | security policy, private reporting, advisories, Dependabot, CodeQL, secret scanning, Actions hardening, supply chain |
 
 There are currently no specialized agent definition files. If one is added, it must include a **Post-Change Knowledge Synchronization** section: identify and review related skills after every change, update changed behavior and reusable knowledge, verify its own instructions, run or delegate validations, and report the result. This policy applies regardless of agent tool or vendor.

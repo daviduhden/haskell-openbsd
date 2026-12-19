@@ -519,6 +519,21 @@ the build does not depend on the compiler defaults:
   of the ISO C standard.  The C shim's prototypes and the Haskell FFI
   types are unchanged.
 
+## Security
+
+Report vulnerabilities privately through
+[GitHub Private Vulnerability Reporting](https://github.com/daviduhden/haskell-openbsd/security/advisories/new);
+do not report them in public issues or pull requests. See
+[`.github/SECURITY.md`](.github/SECURITY.md) for supported versions, scope,
+coordinated disclosure, and dependency policy. The repository uses a custom
+private vulnerability report form, a pull-request `Dependency Review`
+workflow, Dependabot version updates for pinned GitHub Actions, CodeQL default
+setup for GitHub Actions and C/C++, and GitHub secret scanning with push
+protection. Haskell has no CodeQL or Dependabot ecosystem support, so its GHC
+boot-library dependencies are reviewed manually. Maintainer procedures and
+administrative settings are documented in
+[`docs/github-security.md`](docs/github-security.md).
+
 ## Testing
 
 ```
@@ -560,9 +575,16 @@ validation inside it:
 Both the default (7.9-compatible) build and the `openbsd80` build are
 exercised on OpenBSD 8.0 (amd64); the latter covers
 `getexecpath(3)`.  The workflow configuration itself is statically
-validated locally with `yamllint --strict` and `zizmor` (pedantic
-persona); every third-party action is pinned to a full commit SHA and
-GitHub token permissions are minimal.
+validated locally with `actionlint`, `yamllint --strict`, and `zizmor`
+(pedantic persona); every third-party action is pinned to a full commit
+SHA and GitHub token permissions are minimal.
+
+The `Dependency Review` workflow runs on pull requests targeting `main`.
+It checks dependency changes visible to the GitHub dependency graph
+(currently the GitHub Actions references) and disables license checks
+because the project has no automated third-party license policy. It fails
+on high-or-higher vulnerabilities across runtime, development, and unknown
+scopes. Cabal/Haskell dependencies are not visible to Dependency Review.
 
 The separate **Agent knowledge synchronization** workflow is manual-only
 (start it with `gh workflow run`); it runs on the checked-out worktree. It
