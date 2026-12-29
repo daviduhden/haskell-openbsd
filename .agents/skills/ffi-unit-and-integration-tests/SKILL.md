@@ -116,7 +116,7 @@ uses GitHub-managed default setup (no workflow file).
 | Action | Version | Commit |
 | --- | --- | --- |
 | `actions/checkout` | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
-| `vmactions/openbsd-vm` | v1.4.9 | `f1ca8bc8ecc5b6ef7218e5b914836e067e1546d3` |
+| `vmactions/openbsd-vm` | v1.5.0 | `e134fcc94e49365caeaf8934e490b79381d4b1b4` |
 | `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 
 The VM action is pinned because it boots the OpenBSD 8.0 amd64 guest and
