@@ -53,7 +53,8 @@ inventory.  GHC 9.10 or newer is required because the package uses
   `permissionString`).  `Show` is for diagnostics, never for native
   serialization.
 - Reject embedded NUL bytes before a `CString` conversion
-  (`checkNoNul`).  Reject negative lengths and values that do not fit
+  (`checkNoNul`).  Use a constant operation label and keep rejected
+  values out of exceptions.  Reject negative lengths and values that do not fit
   the native type instead of silently truncating them.
 - Use `throwErrnoIfMinus1_` or `throwErrnoPathIfMinus1_` for kernel
   failures so the original `errno` reaches the caller.  Do not add

@@ -184,12 +184,12 @@ foreign import ccall unsafe "unistd.h getexecpath"
 string conversion.  A @NUL@ would silently truncate the string at
 the libc boundary, so accepting it here could make the kernel see a
 different (shorter) value than the caller supplied.  Raises a
-'System.IO.Error.userError' with a message naming the offending
-input.
+'System.IO.Error.userError' naming only the operation.  The caller
+supplies a constant operation name so rejected values remain private.
 -}
 checkNoNul :: String -> String -> IO ()
 checkNoNul what input
-    | '\0' `elem` input = ioError (userError (what ++ ": input contains a NUL byte: " ++ show input))
+    | '\0' `elem` input = ioError (userError (what ++ ": input contains a NUL byte"))
     | otherwise = return ()
 
 {- | Like 'withCString', but 'Nothing' is passed to the action as

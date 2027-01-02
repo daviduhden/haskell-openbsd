@@ -56,7 +56,9 @@ Do not make it silently build elsewhere.
    distinction between "false" and a real error.
 4. **Validate before marshaling.**  Reject embedded NUL bytes with
    `checkNoNul` (for `String`) or the local byte-string check (for
-   `ByteString`).  Reject negative lengths and values that cannot fit
+   `ByteString`).  Pass only a fixed operation name to the validator.
+   Never interpolate a rejected value into an exception, even for
+   non-secret parameters.  Reject negative lengths and values that cannot fit
    the native type instead of relying on `fromIntegral` truncation.
 5. **Own every buffer.**  `withCString`, `useAsCString`, and
    `allocaBytes` keep a buffer alive only for the callback.  If C

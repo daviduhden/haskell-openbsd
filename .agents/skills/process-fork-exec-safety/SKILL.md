@@ -48,7 +48,9 @@ caller is finished and the next image may inherit that ceiling.
 
 1. **Separate parent work from child work.**  Resolve paths, open
    files, build argument lists, and validate NUL bytes before the
-   fork.  The child should reach `execve(2)` as directly as possible.
+   fork.  Use a fixed operation name for errors involving arguments,
+   environment names or environment values.  The child should reach
+   `execve(2)` as directly as possible.
 2. **Keep current and exec promises distinct.**  `pledgeChild` only
    constrains future execs.  A process that has pledged itself still
    needs its current promises for `fork`/`exec` (generally `proc` and

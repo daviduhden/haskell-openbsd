@@ -465,6 +465,19 @@ unveilPermissionsTest =
 
 -- Input validation tests (no kernel state involved)
 
+-- Keep both the exception and the test failure free of rejected input.
+expectPrivateExecError :: IO ProcessID -> IO Result
+expectPrivateExecError action = do
+    result <- try action
+    case result of
+        Left (e :: IOException) ->
+            expect
+                (displayException e == displayException (userError "forkExec: input contains a NUL byte"))
+                "unexpected diagnostic for invalid exec input"
+        Right child -> do
+            _ <- waitForProcess child
+            pure (Fail "invalid exec input reached fork")
+
 nulRejectionTests :: [(String, IO Result)]
 nulRejectionTests =
     [
@@ -502,6 +515,18 @@ nulRejectionTests =
     ,
         ( "proc: forkExec rejects embedded NUL bytes"
         , expectIOError "forkExec NUL" (forkExec "/tmp\0x" False [] Nothing)
+        )
+    ,
+        ( "proc: forkExec keeps rejected arguments private"
+        , expectPrivateExecError (forkExec "/dev/null" False ["example\0argument"] Nothing)
+        )
+    ,
+        ( "proc: forkExec keeps rejected environment names private"
+        , expectPrivateExecError (forkExec "/dev/null" False [] (Just [("EXAMPLE\0NAME", "value")]))
+        )
+    ,
+        ( "proc: forkExec keeps rejected environment values private"
+        , expectPrivateExecError (forkExec "/dev/null" False [] (Just [("EXAMPLE", "sample\0value")]))
         )
     ,
         ( "proc: forkExecPledged rejects embedded NUL bytes"

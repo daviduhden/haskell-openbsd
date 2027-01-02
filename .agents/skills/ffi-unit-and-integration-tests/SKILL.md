@@ -50,7 +50,9 @@ those tests without updating the workflow breaks CI.
 ## Procedure for adding a test
 
 1. **Classify it.**  Use a pure test for type conversions, validation,
-   and error construction.  Use a runtime test when the kernel, a
+   and error construction.  Check fixed validation diagnostics with
+   synthetic values and keep the rejected data out of assertion failures.
+   Use a runtime test when the kernel, a
    pledge/unveil rule, a descriptor, a process, or a native library is
    involved.
 2. **Name it with an existing prefix.**  The suite uses `pledge:`,
