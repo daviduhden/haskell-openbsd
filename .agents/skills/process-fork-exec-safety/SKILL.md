@@ -51,6 +51,9 @@ caller is finished and the next image may inherit that ceiling.
    fork.  Use a fixed operation name for errors involving arguments,
    environment names or environment values.  The child should reach
    `execve(2)` as directly as possible.
+   For probes, keep `withTestDirectory` around compilation, execution and
+   the child wait. The mismatched-UID test retains its effective group.
+   Prepare search and execution permissions in the runner before the fork.
 2. **Keep current and exec promises distinct.**  `pledgeChild` only
    constrains future execs.  A process that has pledged itself still
    needs its current promises for `fork`/`exec` (generally `proc` and

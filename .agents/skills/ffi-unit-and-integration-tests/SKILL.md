@@ -60,9 +60,10 @@ those tests without updating the workflow breaks CI.
    `rtable:`, `memory:`, and `auth:`.  Keep the name factual; do not
    put a promise in the name that the assertion does not check.
 3. **Choose the isolation wrapper.**
-   - `inChild label action` forks, runs `action`, writes a failure
-     message to `/tmp/openbsd-test-<label>-<pid>.log`, and reports the
-     child's exit status.  The runner removes that log after reading it.
+   - `inChild label action` forks, runs `action`, writes failures to
+     `child.log` inside the runner's private directory, and reports
+     the child's exit status. The runner removes the directory after
+     reading any diagnostic.
    - `expectSignal signal action` forks and requires the child to die
      from the exact signal, normally `sigABRT`.
    - A manual `forkProcess` is appropriate for descriptor checks,
@@ -80,11 +81,12 @@ those tests without updating the workflow breaks CI.
 6. **Validate before forking.**  For fork/exec tests, reject embedded
    NUL bytes in every argument/environment string in the parent.  The
    child should reach exec immediately.
-7. **Clean up with `bracket` or `finally`.**  The suite uses
-   `/tmp` names that include the runner PID; remove binaries, logs,
-   chroot directories, and forbidden-file probes on success and
-   failure.  Do not rely on normal control flow, and do not add
-   exception-safe cleanup that hides the original test failure.
+7. **Use `withTestDirectory` in the runner.** This brackets an OpenBSD
+   `mkdtemp(3)` directory with recursive cleanup after all child waits.
+   Put binaries, sources, logs, chroot markers and forbidden-file probes
+   inside this directory. Keep mode 0700 during preparation. For the
+   mismatched-UID test only, remove the source first, then grant the
+   inherited group mode 0710 on the directory and 0750 on the binary.
 8. **Register the test.**  Add it to `pureTests` or `runtimeTests`.
    Add the `OPENBSD_80` guard only if the symbol itself is gated.  Do
    not use `openbsd_HOST_OS` as a feature flag.
@@ -158,8 +160,8 @@ TESTBIN=$(cabal list-bin -fopenbsd80 test:openbsd-tests | tail -n 1)
 
 The CI root job also fails on `SKIP .*requires root` and checks five
 exact `ok   ...` lines.  Do not run this on a workstation.  The suite
-is sequential by design; per-PID probe names reduce collisions, but a
-single test binary at a time is still assumed.
+is sequential by design. Each probe receives an independent temporary
+directory, including in the root pass.
 
 ## Common problems
 
@@ -177,7 +179,7 @@ single test binary at a time is still assumed.
   the child cannot remove it.  Compile in the runner under `bracket`
   (as `withExecPledgeProbe` does) so cleanup runs after exec/exit.
 - **Calling `removeFile` after `unveil` locking.**  The child may no
-  longer have `cpath`; the parent must clean up shared `/tmp` paths.
+  longer have `cpath`. Keep cleanup in the runner's directory scope.
 - **Assuming a timeout reaps the child.**  `timeout` around a pipe read
   does not replace `getProcessStatus`.  Use `waitForProcess`, which
   bounds the wait, sends `SIGKILL` on timeout, and reaps the child.

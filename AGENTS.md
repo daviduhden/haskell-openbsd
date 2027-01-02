@@ -112,6 +112,9 @@ working tree.
   child to die from `SIGABRT`; that is a pass.  Five root-only tests
   cover privilege dropping, `Initgroups`, the `id` lifecycle,
   `enterChroot`, and set-ID exec; CI fails if they are skipped.
+- Allocate each test's files in a fresh `withTestDirectory` scope in
+  the runner. Only the completed mismatched-UID probe needs group
+  access. Keep the runner as the sole writer until cleanup.
 - Both Cabal flag states must be built and tested on OpenBSD 8.0.  The
   default state keeps 7.9 compatibility; `openbsd80` covers the
   8.0-only symbol and the reduced promise inventory.

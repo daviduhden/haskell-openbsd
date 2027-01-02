@@ -27,12 +27,10 @@ import Control.Exception (
     bracket,
     displayException,
     evaluate,
-    finally,
-    onException,
     try,
  )
 import Control.Monad (forM, forM_, unless, void, when)
-import Data.Bits ((.|.))
+import Data.Bits ((.&.), (.|.))
 import Data.ByteString qualified as BS
 import Data.List (isInfixOf, nub)
 import Data.Word (Word8)
@@ -44,12 +42,11 @@ import Foreign.Ptr (Ptr, castPtr, intPtrToPtr, nullPtr)
 import Foreign.Storable (peek, peekElemOff, pokeByteOff)
 import GHC.IO.Exception qualified as IOE
 import System.Directory (
-    createDirectoryIfMissing,
     doesDirectoryExist,
     doesFileExist,
     getCurrentDirectory,
     getDirectoryContents,
-    removeDirectory,
+    removeDirectoryRecursive,
     removeFile,
  )
 import System.Exit (ExitCode (..), exitWith)
@@ -69,6 +66,14 @@ import System.IO (
     stdout,
  )
 import System.Posix.Directory (changeWorkingDirectory)
+import System.Posix.Files (
+    fileMode,
+    fileOwner,
+    getSymbolicLinkStatus,
+    isDirectory,
+    setFileMode,
+    setOwnerAndGroup,
+ )
 import System.Posix.IO (
     closeFd,
     createPipe,
@@ -90,6 +95,7 @@ import System.Posix.Process (
     getProcessStatus,
  )
 import System.Posix.Signals (sigABRT, sigKILL, signalProcess)
+import System.Posix.Temp (mkdtemp)
 import System.Posix.Types (COff (..), Fd (..), ProcessID)
 import System.Posix.User (
     getEffectiveGroupID,
@@ -194,11 +200,20 @@ assertErrno expected context action = do
                     ++ ", but the call succeeded"
                 )
 
--- | Ignore an I/O error from cleanup, without hiding the test result.
-ignoreIOException :: IO () -> IO ()
-ignoreIOException action = do
-    _ <- try action :: IO (Either IOException ())
-    pure ()
+-- | The runner owns the directory for the entire lifetime of the child.
+withTestDirectory :: (FilePath -> IO a) -> IO a
+withTestDirectory = bracket (mkdtemp "/tmp/openbsd-test-") removeDirectoryRecursive
+
+testDirectoryTest :: IO Result
+testDirectoryTest = do
+    uid <- getEffectiveUserID
+    (path, private) <- withTestDirectory $ \dir -> do
+        st <- getSymbolicLinkStatus dir
+        let owned = isDirectory st && fileOwner st == uid
+        writeFile (dir ++ "/marker") "test"
+        pure (dir, owned && fileMode st .&. 0o777 == 0o700)
+    remaining <- doesDirectoryExist path
+    expect (private && not remaining) "invalid test directory ownership, mode or cleanup"
 
 {- | Wait for a child, but do not let a stuck child hang the whole
 suite.  On timeout, send @SIGKILL@ and reap it; the caller then sees a
@@ -243,11 +258,8 @@ or, if the log file cannot be written (for example because the
 child has restricted its filesystem view), on stderr.
 -}
 inChild :: String -> IO () -> IO Result
-inChild label action = do
-    pid <- getProcessID
-    let logPath = "/tmp/openbsd-test-" ++ label ++ "-" ++ show pid ++ ".log"
-    -- Remove a stale log from an earlier process with a recycled PID.
-    ignoreIOException (removeFile logPath)
+inChild label action = withTestDirectory $ \dir -> do
+    let logPath = dir ++ "/child.log"
     child <- forkProcess $ do
         outcome <- try action
         case outcome of
@@ -268,17 +280,13 @@ inChild label action = do
                 message <- readFile logPath
                 _ <- evaluate (length message)
                 pure message
-            ignoreIOException (removeFile logPath)
             case logged of
                 Right message -> pure (Fail message)
                 Left (_ :: SomeException) ->
-                    pure (Fail "<child failed; see stderr for details>")
-        Just (Terminated signal _) -> do
-            ignoreIOException (removeFile logPath)
+                    pure (Fail (label ++ " failed. See stderr for details."))
+        Just (Terminated signal _) ->
             pure (Fail ("child was terminated by signal " ++ show signal))
-        _ -> do
-            ignoreIOException (removeFile logPath)
-            pure (Fail "child vanished")
+        _ -> pure (Fail "child vanished")
 
 {- | Run an action in a forked child process that is expected to die
 from the given signal.
@@ -351,11 +359,10 @@ requireRoot action = do
 base-system compiler.  This avoids depending on how the test
 executable was invoked (argv[0] is not reliable under cabal test).
 -}
-issetugidProbeFixture :: IO FilePath
-issetugidProbeFixture = do
-    pid <- getProcessID
-    let cPath = "/tmp/openbsd-issetugid-probe-" ++ show pid ++ ".c"
-        binPath = "/tmp/openbsd-issetugid-probe-" ++ show pid
+issetugidProbeFixture :: FilePath -> IO FilePath
+issetugidProbeFixture dir = do
+    let cPath = dir ++ "/probe.c"
+        binPath = dir ++ "/probe"
     writeFile
         cPath
         ( unlines
@@ -369,14 +376,8 @@ issetugidProbeFixture = do
             , "}"
             ]
         )
-    compiled <-
-        captureOutput
-            "/usr/bin/cc"
-            ["-std=c23", "-Wall", "-Wextra", "-Werror", "-o", binPath, cPath]
-            `finally` ignoreIOException (removeFile cPath)
-    case compiled of
-        Left e -> fail ("cc failed: " ++ e)
-        Right _ -> pure ()
+    compileFixture cPath binPath
+    removeFile cPath
     pure binPath
 
 -- Pure tests
@@ -591,20 +592,14 @@ handling during extreme current-process reduction and the runtime
 environment, not a defect of pledge(2) or of this binding.
 -}
 pledgeEmptyTest :: IO Result
-pledgeEmptyTest = do
-    pid <- getProcessID
+pledgeEmptyTest = withTestDirectory $ \dir -> do
     let source = "test/fixtures/pledge-empty-probe.c"
-        probe = "/tmp/openbsd-pledge-empty-probe-" ++ show pid
-    bracket
-        ( (compileFixture source probe `onException` ignoreIOException (removeFile probe))
-            >> pure probe
-        )
-        (\path -> ignoreIOException (removeFile path))
-        $ \path -> do
-            output <- captureOutput path []
-            case output of
-                Left e -> pure (Fail ("probe failed: " ++ e))
-                Right _ -> pure Pass
+        probe = dir ++ "/pledge-empty-probe"
+    compileFixture source probe
+    output <- captureOutput probe []
+    case output of
+        Left e -> pure (Fail ("probe failed: " ++ e))
+        Right _ -> pure Pass
 
 compileFixture :: FilePath -> FilePath -> IO ()
 compileFixture = compileFixtureWith []
@@ -620,17 +615,10 @@ compileStaticFixture = compileFixtureWith ["-static"]
 remove it even when a child fails, times out, or is replaced by exec.
 -}
 withExecPledgeProbe :: (FilePath -> IO a) -> IO a
-withExecPledgeProbe action = do
-    pid <- getProcessID
-    let probe = "/tmp/openbsd-execpledge-probe-" ++ show pid
-    bracket
-        ( ( compileStaticFixture "test/fixtures/execpledge-probe.c" probe
-                `onException` ignoreIOException (removeFile probe)
-          )
-            >> pure probe
-        )
-        (\path -> ignoreIOException (removeFile path))
-        action
+withExecPledgeProbe action = withTestDirectory $ \dir -> do
+    let probe = dir ++ "/execpledge-probe"
+    compileStaticFixture "test/fixtures/execpledge-probe.c" probe
+    action probe
 
 compileFixtureWith :: [String] -> FilePath -> FilePath -> IO ()
 compileFixtureWith flags source output = do
@@ -777,28 +765,20 @@ outside the allowed rules fails.  The parent removes the probe path
 because the child cannot do so after locking unveil.
 -}
 unveilEnforcementTest :: IO Result
-unveilEnforcementTest = do
-    pid <- getProcessID
-    let forbidden = "/tmp/openbsd-test-forbidden-file-" ++ show pid
-    result <-
-        finally
-            ( inChild "unveil-enforcement" $ do
-                unveilPaths [("/", [Read, Execute])]
-                lockUnveil
-                contents <- try (readFile "/dev/null") :: IO (Either IOException String)
-                case contents of
-                    Left e -> fail ("reading /dev/null should succeed: " ++ displayException e)
-                    Right "" -> pure ()
-                    Right s -> fail ("unexpected /dev/null contents: " ++ show s)
-                written <- try (writeFile forbidden "forbidden")
-                case written of
-                    Left (_ :: IOException) -> pure ()
-                    Right () -> fail "writing /tmp succeeded under unveil / r x"
-            )
-            -- The child can no longer remove the file after locking
-            -- unveil; the runner cleans it up even if the wait fails.
-            (ignoreIOException (removeFile forbidden))
-    pure result
+unveilEnforcementTest = withTestDirectory $ \dir -> do
+    let forbidden = dir ++ "/forbidden"
+    inChild "unveil-enforcement" $ do
+        unveilPaths [("/", [Read, Execute])]
+        lockUnveil
+        contents <- try (readFile "/dev/null") :: IO (Either IOException String)
+        case contents of
+            Left e -> fail ("reading /dev/null should succeed: " ++ displayException e)
+            Right "" -> pure ()
+            Right s -> fail ("unexpected /dev/null contents: " ++ show s)
+        written <- try (writeFile forbidden "forbidden")
+        case written of
+            Left (_ :: IOException) -> pure ()
+            Right () -> fail "writing /tmp succeeded under unveil / r x"
 
 {- | The empty permission set unveils a path but permits no operation
 on it.  Reading the directory itself is a direct test.
@@ -939,29 +919,19 @@ child, the marker must be visible under the new root, the old @/etc@
 must be hidden, and resolving @..@ must remain at @/@.
 -}
 enterChrootTest :: IO Result
-enterChrootTest = requireRoot $ do
-    pid <- getProcessID
-    let rootDir = "/tmp/openbsd-enterchroot-test-" ++ show pid
-        marker = rootDir ++ "/marker"
-        cleanup = do
-            ignoreIOException (removeFile marker)
-            ignoreIOException (removeDirectory rootDir)
-    (createDirectoryIfMissing True rootDir >> writeFile marker "inside")
-        `onException` cleanup
-    finally
-        ( inChild "enterchroot" $ do
-            enterChroot rootDir
-            cwd <- getCurrentDirectory
-            when (cwd /= "/") (fail ("cwd is " ++ show cwd ++ ", expected /"))
-            visible <- doesFileExist "/marker"
-            when (not visible) (fail "marker not visible inside the new root")
-            outside <- doesDirectoryExist "/etc"
-            when outside (fail "/etc visible inside the new root")
-            changeWorkingDirectory ".."
-            cwd2 <- getCurrentDirectory
-            when (cwd2 /= "/") (fail "escaped the new root via '..'")
-        )
-        cleanup
+enterChrootTest = requireRoot $ withTestDirectory $ \rootDir -> do
+    writeFile (rootDir ++ "/marker") "inside"
+    inChild "enterchroot" $ do
+        enterChroot rootDir
+        cwd <- getCurrentDirectory
+        when (cwd /= "/") (fail ("cwd is " ++ show cwd ++ ", expected /"))
+        visible <- doesFileExist "/marker"
+        when (not visible) (fail "marker not visible inside the new root")
+        outside <- doesDirectoryExist "/etc"
+        when outside (fail "/etc visible inside the new root")
+        changeWorkingDirectory ".."
+        cwd2 <- getCurrentDirectory
+        when (cwd2 /= "/") (fail "escaped the new root via '..'")
 
 -- credential tests
 
@@ -974,18 +944,15 @@ issetugidPlainTest = inChild "issetugid-false" $ do
 untainted.
 -}
 issetugidPlainExecTest :: IO Result
-issetugidPlainExecTest =
-    bracket
-        issetugidProbeFixture
-        (\probe -> ignoreIOException (removeFile probe))
-        $ \probe -> do
-            output <- captureOutput probe []
-            case output of
-                Left e -> pure (Fail ("probe failed: " ++ e))
-                Right s ->
-                    expect
-                        (s == "0\n")
-                        ("plain exec reported taint, got: " ++ show s)
+issetugidPlainExecTest = withTestDirectory $ \dir -> do
+    probe <- issetugidProbeFixture dir
+    output <- captureOutput probe []
+    case output of
+        Left e -> pure (Fail ("probe failed: " ++ e))
+        Right s ->
+            expect
+                (s == "0\n")
+                ("plain exec reported taint, got: " ++ show s)
 
 {- | The kernel sets PS_SUGIDEXEC either when the executed file
 carries set-ID bits or when the exec happens with mismatched real
@@ -994,11 +961,16 @@ not depend on the filesystem honoring set-ID bits, which varies by
 environment, and exercises the same taint mechanism.
 -}
 issetugidSuidExecTest :: IO Result
-issetugidSuidExecTest = requireRoot
-    $ bracket
-        issetugidProbeFixture
-        (\probe -> ignoreIOException (removeFile probe))
-    $ \probe -> do
+issetugidSuidExecTest =
+    requireRoot $ withTestDirectory $ \dir -> do
+        probe <- issetugidProbeFixture dir
+        -- The child changes its effective UID but keeps this group.
+        -- Grant search and execution only after the source is gone.
+        gid <- getEffectiveGroupID
+        setOwnerAndGroup dir 0 gid
+        setOwnerAndGroup probe 0 gid
+        setFileMode probe 0o750
+        setFileMode dir 0o710
         nobody <- accountByName "nobody"
         let uid = accountUid nobody
         (readFd, writeFd) <- createPipe
@@ -1583,7 +1555,8 @@ pureTests =
 {- FOURMOLU_DISABLE -}
 runtimeTests :: [(String, IO Result)]
 runtimeTests =
-    [ ("pledge: empty promise list restricts to _exit", pledgeEmptyTest)
+    [ ("proc: test directories are private and removed", testDirectoryTest)
+    , ("pledge: empty promise list restricts to _exit", pledgeEmptyTest)
     , ("pledge: fork plus immediate exec applies execpromises", forkExecPledgeTest)
     , ("proc: forkExec runs the target", forkExecTest)
     , ("proc: forkExecPledged applies the exec ceiling", forkExecPledgedTest)
