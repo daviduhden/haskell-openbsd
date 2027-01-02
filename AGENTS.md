@@ -30,7 +30,8 @@ inventory.  GHC 9.10 or newer is required because the package uses
   the suite with `/usr/bin/cc`.
 - `openbsd.cabal` is the source of truth for modules, flags, language
   baselines, warnings, and dependencies.  `.github/workflows/ci.yml`
-  runs both flag states on real OpenBSD 8.0 VMs (amd64).
+  runs both flag states on OpenBSD 8.0 amd64. The manual `arm64`
+  input adds the same checks in a separate emulated OpenBSD VM.
 - `.github/SECURITY.md`, `.github/VULNERABILITY_REPORT.yml`, and
   `.github/ISSUE_TEMPLATE/` route private vulnerability reports through
   GitHub Private Vulnerability Reporting; `docs/github-security.md` is

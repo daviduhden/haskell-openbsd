@@ -27,7 +27,7 @@ pairs in `pureTests` and `runtimeTests`.
 | Runtime tests | real kernel behavior in forked children | OpenBSD only |
 | C fixture probes | native behavior that must not run under the GHC RTS | OpenBSD only |
 | Root tests | privilege drop, chroot, set-ID taint | disposable OpenBSD VM only |
-| CI | both Cabal flag states, sdist round-trip, root rerun | OpenBSD 8.0 amd64 |
+| CI | both Cabal flag states, sdist round-trip, root rerun | OpenBSD 8.0 amd64 and optional arm64 |
 
 The default suite has 75 tests; the `openbsd80` build adds
 `getExecPathTest` for 76.  Five tests use `requireRoot` and print
@@ -117,10 +117,13 @@ redirect the grouped build commands from `/dev/null`.
 
 All `.github/workflows/*.yml` files pin external actions to a full commit SHA
 with a trailing release comment. Never restore a floating tag such as `@v4`.
-`ci.yml` and `agent-knowledge-validation.yml` are manual-only; the OpenBSD VM
-job and the knowledge workflow are separate files and their separate actions
-must be updated together.  Dependency Review runs on pull requests and CodeQL
-uses GitHub-managed default setup (no workflow file).
+`ci.yml` and `agent-knowledge-validation.yml` use manual dispatch.
+Keep the action pins aligned across both files. The `arm64` input in
+`ci.yml` adds a 180-minute job to the 90-minute amd64 job. Share
+`prepare` and `run` via YAML anchors. Check that the job ID suffix
+matches the guest's `machine` output. Verify both jobs at the same
+commit before reporting coverage for both architectures. Dependency
+Review runs on pull requests and CodeQL uses GitHub-managed default setup.
 
 | Action | Version | Commit |
 | --- | --- | --- |
@@ -128,7 +131,7 @@ uses GitHub-managed default setup (no workflow file).
 | `vmactions/openbsd-vm` | v1.5.0 | `e134fcc94e49365caeaf8934e490b79381d4b1b4` |
 | `actions/dependency-review-action` | v5.0.1 | `bbc44d14a204704ccc493733616cd1e93a0321ec` |
 
-The VM action is pinned because it boots the OpenBSD 8.0 amd64 guest and
+The VM action is pinned because it boots each OpenBSD 8.0 guest and
 executes the `prepare`/`run` scripts as root; a retagged release or a newer
 tag could change boot, SSH, or script execution and alter the kernel evidence
 without any repository diff. To update a pin, dereference the tag

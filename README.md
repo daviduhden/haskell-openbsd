@@ -551,9 +551,9 @@ and part of the test.
 
 ## Continuous integration
 
-The `CI` workflow can be started manually and boots a real OpenBSD 8.0
-virtual machine (`vmactions/openbsd-vm`) on amd64 to run full
-validation inside it:
+The manual `CI` workflow always runs OpenBSD 8.0 on amd64. Select
+`arm64` at dispatch to add a separate OpenBSD 8.0 guest under QEMU.
+Both jobs use `vmactions/openbsd-vm` and run the same checks.
 
 * installs the native OpenBSD Haskell toolchain (GHC 9.10, the first
   release with GHC2024, and cabal-install) with `pkg_add`;
@@ -572,9 +572,9 @@ validation inside it:
   effective and saved UID/GID drops and the inability to regain root
   are exercised against the actual kernel.
 
-Both the default (7.9-compatible) build and the `openbsd80` build are
-exercised on OpenBSD 8.0 (amd64); the latter covers
-`getexecpath(3)`.  The workflow configuration itself is statically
+Each VM exercises the default (7.9-compatible) build and the
+`openbsd80` build, which covers `getexecpath(3)`. OpenBSD 7.9
+requires separate verification. The workflow configuration is statically
 validated locally with `actionlint`, `yamllint --strict`, and `zizmor`
 (pedantic persona); every third-party action is pinned to a full commit
 SHA and GitHub token permissions are minimal.

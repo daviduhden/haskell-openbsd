@@ -51,7 +51,8 @@ prove that GitHub has accepted or run a remote setting.
    public issues, pull requests, commit messages, CI logs, or documentation.
 2. Confirm the affected package versions against `openbsd.cabal` and test the
    issue in a disposable OpenBSD 8.0 VM. Check both the default build and the
-   `openbsd80` build, and include the architecture (currently amd64).
+   `openbsd80` build. Record the architecture used for each result
+   and whether the optional arm64 job ran.
 3. Create or use the draft repository security advisory. Add the reporter as a
    collaborator when collaboration is needed. Keep severity, CWE, and
    affected-product information in the advisory rather than public channels.
