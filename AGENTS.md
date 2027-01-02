@@ -86,9 +86,14 @@ The C23 baseline is checked in CI with:
 
 ```sh
 cc --version
-echo 'int main(void) { return 0; }' > /tmp/c23-probe.c
-cc -std=c23 -Wall -Wextra -Werror -o /tmp/c23-probe /tmp/c23-probe.c
-/tmp/c23-probe
+(
+    set -eu
+    probe_dir=$(mktemp -d /tmp/openbsd-c23.XXXXXXXXXX)
+    trap 'rm -rf "$probe_dir"' EXIT
+    echo 'int main(void) { return 0; }' > "$probe_dir/probe.c"
+    cc -std=c23 -Wall -Wextra -Werror -o "$probe_dir/probe" "$probe_dir/probe.c"
+    "$probe_dir/probe"
+)
 ```
 
 Local static validation of workflows and configuration uses:

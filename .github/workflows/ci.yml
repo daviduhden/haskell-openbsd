@@ -50,9 +50,13 @@ jobs:
             # OpenBSD 8.0 is exercised (amd64), and it ships
             # GHC 9.10, the first release with GHC2024.
             echo "== Checking the C23 baseline =="
-            echo 'int main(void) { return 0; }' > /tmp/c23-probe.c
-            cc -std=c23 -Wall -Wextra -Werror -o /tmp/c23-probe /tmp/c23-probe.c
-            /tmp/c23-probe
+            (
+                probe_dir=$(mktemp -d /tmp/openbsd-c23.XXXXXXXXXX)
+                trap 'rm -rf "$probe_dir"' EXIT
+                echo 'int main(void) { return 0; }' > "$probe_dir/probe.c"
+                cc -std=c23 -Wall -Wextra -Werror -o "$probe_dir/probe" "$probe_dir/probe.c"
+                "$probe_dir/probe"
+            )
 
             echo "== Creating unprivileged build user =="
             groupadd builder
@@ -65,31 +69,35 @@ jobs:
             cd "$GITHUB_WORKSPACE"
 
             echo "== Unprivileged build and tests =="
-            cat > /tmp/openbsd-build.ksh <<'EOF'
+            if ! doas -u builder /bin/ksh -s <<'EOF'
             set -eu
-            cabal update
-            cabal build all
-            cabal test all --test-show-details=direct
-            # Exercise the interfaces and tests guarded by OPENBSD_80,
-            # including getexecpath(3), against the OpenBSD 8.0 kernel.
-            cabal test all -fopenbsd80 --test-show-details=direct
-            cabal check
-            # The OpenBSD-packaged GHC 9.10 / Haddock toolchain currently
-            # crashes while documenting this package on amd64.
-            cabal sdist
-            SDIST_TAR=$(ls dist-newstyle/sdist/openbsd-*.tar.gz | head -n 1)
-            # Derive the directory from the tarball so that a version bump
-            # in openbsd.cabal cannot break this check.
-            SDIST_DIR=$(basename "${SDIST_TAR%.tar.gz}")
-            rm -rf /tmp/sdist-check
-            mkdir -p /tmp/sdist-check
-            tar -xzf "$SDIST_TAR" -C /tmp/sdist-check
-            cd "/tmp/sdist-check/$SDIST_DIR"
-            cabal build all
-            cabal test all --test-show-details=direct
+            {
+                cabal update
+                cabal build all
+                cabal test all --test-show-details=direct
+                # Exercise the interfaces and tests guarded by OPENBSD_80,
+                # including getexecpath(3), against the OpenBSD 8.0 kernel.
+                cabal test all -fopenbsd80 --test-show-details=direct
+                cabal check
+                # The OpenBSD-packaged GHC 9.10 / Haddock toolchain currently
+                # crashes while documenting this package on amd64.
+                cabal sdist
+                set -- dist-newstyle/sdist/openbsd-*.tar.gz
+                SDIST_TAR=$1
+                test -f "$SDIST_TAR"
+                # Derive the directory from the tarball across version bumps.
+                SDIST_DIR=$(basename "${SDIST_TAR%.tar.gz}")
+                sdist_check=$(mktemp -d /tmp/openbsd-sdist.XXXXXXXXXX)
+                trap 'rm -rf "$sdist_check"' EXIT
+                tar -xzf "$SDIST_TAR" -C "$sdist_check"
+                (
+                    cd "$sdist_check/$SDIST_DIR"
+                    cabal build all
+                    cabal test all --test-show-details=direct
+                )
+            } </dev/null
             EOF
-            chown builder /tmp/openbsd-build.ksh
-            if ! doas -u builder /bin/ksh /tmp/openbsd-build.ksh; then
+            then
                 echo "== dmesg tail ==" >&2
                 dmesg | tail -30 >&2
                 exit 1
@@ -101,13 +109,16 @@ jobs:
                 echo "ERROR: built test binary not found" >&2
                 exit 1
             fi
-            if ! "$TESTBIN" > /tmp/openbsd-privileged.log 2>&1; then
-                cat /tmp/openbsd-privileged.log
+            log_dir=$(mktemp -d /tmp/openbsd-privileged.XXXXXXXXXX)
+            trap 'rm -rf "$log_dir"' EXIT
+            test_log="$log_dir/results.log"
+            if ! "$TESTBIN" > "$test_log" 2>&1; then
+                cat "$test_log"
                 echo "ERROR: privileged test run failed" >&2
                 exit 1
             fi
-            cat /tmp/openbsd-privileged.log
-            if grep -q 'SKIP .*requires root' /tmp/openbsd-privileged.log; then
+            cat "$test_log"
+            if grep -q 'SKIP .*requires root' "$test_log"; then
                 echo "ERROR: privileged tests were unexpectedly skipped" >&2
                 exit 1
             fi
@@ -117,7 +128,7 @@ jobs:
                 'ok   priv: id promise can be removed after dropping (root)' \
                 'ok   chroot: enterChroot confines the process (root)' \
                 'ok   cred: set-ID exec taints the process (root)'; do
-                if ! grep -qF "$test_name" /tmp/openbsd-privileged.log; then
+                if ! grep -qF "$test_name" "$test_log"; then
                     echo "ERROR: privileged test did not pass: $test_name" >&2
                     exit 1
                 fi

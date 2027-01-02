@@ -81,7 +81,9 @@ workflow as the private channel.
    Do not use `pull_request_target`, expose secrets to forks, interpolate
    untrusted event fields into shell scripts, or write to the repository from
    a PR workflow.  Dependency Review needs only `contents: read` when not
-   commenting on the PR.
+   commenting on the PR. Keep VM build and privileged test paths in
+   independent private directories. Run the build script as `builder`
+   and retain the root-only assertions and failure checks.
 7. **Avoid unjustified supply-chain machinery.**  Do not add artifact
    attestations without a real release artifact and verification path.
    Do not publish an incomplete Cabal SBOM.  Do not add OIDC without an

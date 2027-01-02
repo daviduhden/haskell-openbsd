@@ -110,6 +110,11 @@ a direct binary invocation from another directory does not.
 
 ## CI workflow action pins
 
+The VM creates separate `mktemp -d` directories for the C23 check,
+the builder's sdist round-trip and root test logs. Keep each cleanup
+in the creating shell. Pass the builder script on standard input and
+redirect the grouped build commands from `/dev/null`.
+
 All `.github/workflows/*.yml` files pin external actions to a full commit SHA
 with a trailing release comment. Never restore a floating tag such as `@v4`.
 `ci.yml` and `agent-knowledge-validation.yml` are manual-only; the OpenBSD VM
